@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GhosTrade — Secure Marketplace</title>
+    <style>
+        *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif}
+        body{background:#0f172a;color:#e2e8f0;line-height:1.6;padding:1rem}
+        .card{background:#1e293b;border-radius:12px;padding:1.2rem;margin:1rem 0}
+        button{background:#3b82f6;color:#fff;border:none;padding:.7rem 1rem;border-radius:8px;cursor:pointer;font-size:1rem;margin:.3rem}
+        .btn-safe{background:#10b981}
+        input,textarea,select{width:100%;padding:.7rem;margin:.4rem 0;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff}
+        .hidden{display:none !important}
+        nav{position:sticky;top:0;background:rgba(15,23,42,.95);padding:.8rem;border-radius:10px;margin-bottom:1rem;display:flex;gap:.5rem;flex-wrap:wrap}
+        nav button{background:transparent;border:1px solid #475569;padding:.5rem .8rem;font-size:.9rem}
+        nav button.active{border-color:#3b82f6;background:rgba(59,130,246,.15)}
+    </style>
+</head>
+<body>
+    <h1 style="text-align:center; color:#3b82f6; margin-bottom:1rem;">🛡️ GhosTrade</h1>
+    <nav id="nav"></nav>
+    <main id="content"></main>
+
+    <script>
+        const API = "http://localhost:8080/api";
+        let currentUser = null;
+        let token = localStorage.getItem("token") || "";
+
+        async function apiFetch(path, data){
+            const h = {"Content-Type":"application/json"};
+            if(token) h["Authorization"] = "Bearer "+token;
+            const r = await fetch(API+path, {
+                method:"POST", headers:h, body:JSON.stringify(data)
+            });
+            return r.json();
+        }
+
+        function showNav(){
+            const isAdmin = currentUser?.alias === "ghostrade";
+            document.getElementById("nav").innerHTML = `
+                <button onclick="go('home')">🏠 Home</button>
+                ${!currentUser?`<button onclick="go('login')">🔑 Login</button><button onclick="go('register')">📝 Register</button>`:""}
+                ${currentUser?`<button onclick="go('marketplace')">🛒 Marketplace</button><button onclick="go('sell')">📤 Sell</button>`:""}
+                ${isAdmin?`<button onclick="go('admin')" style="color:#f59e0b;">⚙️ Admin</button>`:""}
+                ${currentUser?`<button onclick="logout()" style="margin-left:auto;">🚪 Logout</button>`:""}
+            `;
+        }
+
+        function go(page){
+            showNav();
+            const c = document.getElementById("content");
+            if(page==="register") c.innerHTML = registerPage();
+            else if(page==="login") c.innerHTML = loginPage();
+            else if(page==="marketplace") c.innerHTML = marketplacePage();
+            else if(page==="sell") c.innerHTML = sellPage();
+            else if(page==="admin" && currentUser?.alias==="ghostrade") c.innerHTML = adminPage();
+            else c.innerHTML = homePage();
+            bindEvents();
+        }
+
+        function homePage(){
+            return `<div class="card"><h2>Welcome to GhosTrade</h2><p>Secure Escrow Marketplace · Delivery Agreement · Dispute Protection</p><p style="color:#94a3b8; margin-top:1rem;">Register or Login to start trading.</p></div>`;
+        }
+
+        function registerPage(){
+            return `<div class="card"><h2>📝 Create Account</h2>
+                <input type="text" id="reg-alias" placeholder="Your Alias (username)">
+                <input type="password" id="reg-pass" placeholder="Password (min 6 chars)">
+                <button id="reg-btn" class="btn-safe">✅ Register</button>
+            </div>`;
+        }
+
+        function loginPage(){
+            return `<div class="card"><h2>🔑 Login</h2>
+                <input type="text" id="log-alias" placeholder="Alias">
+                <input type="password" id="log-pass" placeholder="Password">
+                <button id="log-btn">🔑 Login</button>
+            </div>`;
+        }
+
+        function marketplacePage(){
+            return `<div><h2>🛒 Marketplace</h2>
+                <input type="text" id="search-q" placeholder="Search items...">
+                <button id="search-btn">🔍 Search</button>
+                <div id="listings"></div>
+            </div>`;
+        }
+
+        function sellPage(){
+            return `<div class="card"><h2>📤 Create Listing</h2>
+                <input type="text" id="title" placeholder="Item Title">
+                <input type="number" id="price" placeholder="Price (Coins)">
+                <textarea id="desc" placeholder="Description — include details, condition..."></textarea>
+                <button id="sell-btn" class="btn-safe">✅ Publish Listing</button>
+            </div>`;
+        }
+
+        function adminPage(){
+            return `<div class="card"><h2>⚙️ Admin Dashboard</h2>
+                <p>Welcome, Creator. Full moderation access.</p>
+                <div id="admin-stats">Loading stats...</div>
+            </div>`;
+        }
+
+        function bindEvents(){
+            document.getElementById("reg-btn")?.addEventListener("click", async ()=>{
+                const alias = document.getElementById("reg-alias").value.trim().toLowerCase();
+                const pass = document.getElementById("reg-pass").value;
+                const res = await apiFetch("/register", {alias, password:pass});
+                if(res.ok){ alert("✅ Account Created! Please Login."); go("login"); }
+                else alert("Error: "+res.error);
+            });
+
+            document.getElementById("log-btn")?.addEventListener("click", async ()=>{
+                const alias = document.getElementById("log-alias").value.trim().toLowerCase();
+                const pass = document.getElementById("log-pass").value;
+                const res = await apiFetch("/login", {alias, password:pass});
+                if(res.ok){
+                    token = res.token; localStorage.setItem("token",token);
+                    currentUser = {alias:res.alias, coins:res.coins};
+                    alert("✅ Welcome, "+res.alias); go("marketplace");
+                } else alert("Error: "+res.error);
+            });
+
+            document.getElementById("sell-btn")?.addEventListener("click", async ()=>{
+                const res = await apiFetch("/listing/create", {
+                    title: document.getElementById("title").value,
+                    category: "all", condition: "good",
+                    price: parseFloat(document.getElementById("price").value),
+                    description: document.getElementById("desc").value,
+                    tags: "", sellerAlias: currentUser.alias
+                });
+                if(res.ok) alert("✅ Listing Published!");
+                else alert("Error: "+res.error);
+            });
+        }
+
+        function logout(){
+            localStorage.removeItem("token"); token=""; currentUser=null; go("home");
+        }
+
+        go("home");
+    </script>
+</body>
+</html>
